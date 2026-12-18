@@ -92,7 +92,7 @@ Run the Node tests with `npm test`.
 ## Your own build
 
 If you want to build this yourself, you will need to fork then clone the repo
-run `npm install` to pull in the dependencies
+run `npm install` to pull in the dependencies (the repo's `.npmrc` pins the public npm registry, so a machine-wide private registry setting won't apply here)
 
 Run one of the following depending on your OS of choice. It will package the code into a binary, and drop a .tpp file into the Installers directory
 

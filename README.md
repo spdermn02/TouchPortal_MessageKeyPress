@@ -107,6 +107,7 @@ Linux: coming soon
 # Dependencies
  - [pkg](https://www.npmjs.com/package/pkg)
  - [touchportal-api](https://www.npmjs.com/package/touchportal-api)
+ - [typescript](https://www.npmjs.com/package/typescript) 4.9.5 (dev only: `touchportal-api` compiles itself with `tsc` on install)
  - [enigo](https://crates.io/crates/enigo) 0.6.1 (Rust, keystroke simulation)
  - [rand](https://crates.io/crates/rand) 0.9 (Rust, random delays)
 

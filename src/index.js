@@ -1,33 +1,38 @@
 const TPClient = new (require('touchportal-api').Client)();
-var execFile = require('child_process').execFile;
-
+const { spawn } = require('child_process');
+const { buildJob } = require('./actions');
+const { createTyper } = require('./typer');
 
 const pluginId = 'TouchPortal_MessageKeyPress';
 
 let settings = {};
 
-const typeMessage = (tpmessage) => {
-    let stringToType = tpmessage.data[0].value;
-
-    execFile('MessageKeyPress.exe', [stringToType], (error, stdout, stderr) => {
-        if( error != null ) {
-            TPClient.logIt("ERROR", error);
-        }
-        TPClient.stateUpdate('message_keypress_typing', 'false');
-    });
-        
+function logIt() {
+    var curTime = new Date().toISOString();
+    var message = [...arguments];
+    var type = message.shift();
+    console.log(curTime,":",pluginId,":"+type+":",message.join(" "));
 }
 
+const typer = createTyper({
+    spawnFn: spawn,
+    binPath: 'MessageKeyPress.exe',
+    onTypingChange: (typing) => TPClient.stateUpdate('message_keypress_typing', String(typing)),
+    log: logIt,
+});
+
 TPClient.on("Action", (message,hold) => {
-    console.log(pluginId, ": DEBUG : ACTION ", JSON.stringify(message), "hold", hold);
-    switch(message.actionId) {
-        case 'message_keypress_type_message':
-            TPClient.stateUpdate('message_keypress_typing', 'true');
-            typeMessage(message);
-            break;
-        default:
-            logIt('WARN',`Unknown action of ${message.actionId}`);
+    logIt('DEBUG', 'ACTION', message.actionId);
+    if( message.actionId === 'message_keypress_stop' ) {
+        typer.stopAll();
+        return;
     }
+    const job = buildJob(message.actionId, message.data);
+    if( job === null ) {
+        logIt('WARN',`Unknown action of ${message.actionId}`);
+        return;
+    }
+    typer.enqueue(job);
 });
 
 TPClient.on("Settings",(data) => {
@@ -46,11 +51,9 @@ TPClient.on("Info", (data) => {
     logIt('DEBUG','We are connected, received Info message');
 });
 
-function logIt() {
-    var curTime = new Date().toISOString();
-    var message = [...arguments];
-    var type = message.shift();
-    console.log(curTime,":",pluginId,":"+type+":",message.join(" "));
-}
-    
+TPClient.on("Close", () => {
+    logIt('INFO','Touch Portal closing plugin, stopping any typing');
+    typer.stopAll();
+});
+
 TPClient.connect({ pluginId });

@@ -1,7 +1,7 @@
 {
     "sdk": 6,
-    "version": 2000,
-    "TPMessageKeypress_Version": "2.0.0",
+    "version": 2100,
+    "TPMessageKeypress_Version": "2.1.0",
     "name": "Touch Portal Message KeyPress",
     "id": "TouchPortal_MessageKeyPress",
     "plugin_start_cmd": "\"%TP_PLUGIN_FOLDER%TPMessageKeyPress\\touchportal_messagekeypress.exe\"",
@@ -32,6 +32,74 @@
                             "default": ""
                         }
                     ]
+                },
+                {
+                    "id": "message_keypress_type_message_delay",
+                    "prefix": "Message KeyPress",
+                    "name": "Type Message w/ Delay",
+                    "type": "communicate",
+                    "tryInline": "true",
+                    "format": "Message KeyPress: Type {$message_keypress_delay_message$} with {$message_keypress_delay$} ms delay",
+                    "data": [
+                        {
+                            "id": "message_keypress_delay_message",
+                            "type": "text",
+                            "label": "Message To Type",
+                            "default": ""
+                        },
+                        {
+                            "id": "message_keypress_delay",
+                            "type": "number",
+                            "label": "Delay (ms)",
+                            "default": 50,
+                            "allowDecimals": false,
+                            "minValue": 0,
+                            "maxValue": 5000
+                        }
+                    ]
+                },
+                {
+                    "id": "message_keypress_type_message_random",
+                    "prefix": "Message KeyPress",
+                    "name": "Type Message w/ Random Delay",
+                    "type": "communicate",
+                    "tryInline": "true",
+                    "format": "Message KeyPress: Type {$message_keypress_random_message$} with random {$message_keypress_min$}-{$message_keypress_max$} ms delay",
+                    "data": [
+                        {
+                            "id": "message_keypress_random_message",
+                            "type": "text",
+                            "label": "Message To Type",
+                            "default": ""
+                        },
+                        {
+                            "id": "message_keypress_min",
+                            "type": "number",
+                            "label": "Min Delay (ms)",
+                            "default": 30,
+                            "allowDecimals": false,
+                            "minValue": 0,
+                            "maxValue": 5000
+                        },
+                        {
+                            "id": "message_keypress_max",
+                            "type": "number",
+                            "label": "Max Delay (ms)",
+                            "default": 150,
+                            "allowDecimals": false,
+                            "minValue": 0,
+                            "maxValue": 5000
+                        }
+                    ]
+                },
+                {
+                    "id": "message_keypress_stop",
+                    "prefix": "Message KeyPress",
+                    "name": "Stop All Typing",
+                    "type": "communicate",
+                    "tryInline": "true",
+                    "format": "Message KeyPress: Stop all typing",
+                    "data": []
                 }
             ],
             "events": [],

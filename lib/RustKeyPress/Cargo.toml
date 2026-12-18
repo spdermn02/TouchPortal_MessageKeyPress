@@ -1,6 +1,16 @@
 [package]
 name = "MessageKeyPress"
-version = "1.0.0"
+version = "2.1.0"
+edition = "2021"
+
+[lib]
+name = "message_keypress"
+path = "src/lib.rs"
+
+[[bin]]
+name = "MessageKeyPress"
+path = "src/main.rs"
 
 [dependencies]
-enigo = "0.0.14"
+enigo = "0.6.1"
+rand = "0.9"

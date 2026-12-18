@@ -4,7 +4,7 @@
 - [Description](#description)
 - [Change Log](#change-log)
 - [System Requirements](#system-requirements)
-- [Action](#action)
+- [Actions](#actions)
 - [Example](#example)
 - [Build Notes](#build-notes)
   - [Your own build](#your-own-build)
@@ -20,6 +20,16 @@ Touch Portal's default "Write Text" action uses copy/paste functionality.  This 
 
 # Change Log
 ```
+v2.1.0 - Typing Delays and Stop
+    Actions:
+      - Type Message w/ Delay - type with a fixed delay (ms) between each character
+      - Type Message w/ Random Delay - type with a random delay between a min and max (ms) per character
+      - Stop All Typing - stop the current message and clear anything queued
+    Updates:
+      - Messages are now queued and typed one at a time instead of overlapping
+      - Message text is sent to the binary via stdin, removing the old ~4000 character limit
+      - Rust binary updated to enigo 0.6.1
+      - Message text is no longer written to the plugin log
 v2.0.0 - Update to use Rust Binary
     Updates: Instead of using a jar which required external Java, this uses a Rust binary to execute the typing which seems to work better
     States: message_keypress_typing - True or False - will tell when the plugin is typing or not.
@@ -34,13 +44,22 @@ v1.0.0 - Initial Release
 
 - Touch Portal
 
-# Action
-Only 1 action is provided from this plugin currently
+# Actions
 
 ![Action](resources/action-list.png)
 
 - Type Keys from String
-  - Desc: Takes in a string (max 4000 characters will work) and will then start typing those characters like using a keyboard. 
+  - Desc: Takes in a string and types those characters like using a keyboard, as fast as possible.
+- Type Message w/ Delay
+  - Desc: Types the string with a fixed delay between each character.
+  - Delay (ms): milliseconds to wait between characters. Default `50`, max `5000`.
+- Type Message w/ Random Delay
+  - Desc: Types the string with a random delay between each character, so it looks more like a person typing.
+  - Min Delay (ms) / Max Delay (ms): each gap is a random value between these. Defaults `30` / `150`, max `5000`. If min is bigger than max they are swapped.
+- Stop All Typing
+  - Desc: Stops the message currently being typed and clears any queued messages. A message from `Type Keys from String` is sent all at once, so Stop can only cancel it if it is still queued.
+
+If a typing action is triggered while another message is still typing, it waits its turn rather than typing over the top of it. The `message_keypress_typing` state stays `true` until the queue is empty.
 
 # Example
 
@@ -53,7 +72,22 @@ The flow that is executed, types the message, and then calls another flow that d
 
 # Build Notes
 
-Currently the rust binary is prebuilt in the src directory - working on getting that to be part of the "compile" phase so it's dynamic by OS type.
+The Rust binary is prebuilt and checked in at `src/MessageKeyPress.exe`. Source lives in `lib/RustKeyPress`.
+
+To rebuild it on Windows:
+
+```
+cd lib/RustKeyPress
+cargo test --lib
+cargo build --release
+copy target\release\MessageKeyPress.exe ..\..\src\
+```
+
+From WSL, build from a copy on the Windows filesystem with `cargo.exe` (it is unreliable on `\\wsl$` paths), then copy the exe back into `src/`.
+
+The binary reads the message from stdin and accepts `--delay <ms>` or `--min <ms> --max <ms>`.
+
+Run the Node tests with `npm test`.
 
 ## Your own build
 
@@ -73,6 +107,8 @@ Linux: coming soon
 # Dependencies
  - [pkg](https://www.npmjs.com/package/pkg)
  - [touchportal-api](https://www.npmjs.com/package/touchportal-api)
+ - [enigo](https://crates.io/crates/enigo) 0.6.1 (Rust, keystroke simulation)
+ - [rand](https://crates.io/crates/rand) 0.9 (Rust, random delays)
 
 # Versioning
 

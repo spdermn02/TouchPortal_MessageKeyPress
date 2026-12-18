@@ -1,6 +1,6 @@
 {
   "name": "touchportal_messagekeypress",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Iterate through and keypress a message string",
   "main": "src/index.js",
   "bin": "src/index.js",

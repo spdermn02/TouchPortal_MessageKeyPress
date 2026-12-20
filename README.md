@@ -20,6 +20,10 @@ Touch Portal's default "Write Text" action uses copy/paste functionality.  This 
 
 # Change Log
 ```
+v2.2.0 - New Lines
+    Updates:
+      - `\n` in a message now presses Enter in all typing actions (type `\\n` for a literal `\n`)
+      - Each new line is exactly one Enter press, including `\r\n` line endings from other plugins' values
 v2.1.0 - Typing Delays and Stop
     Actions:
       - Type Message w/ Delay - type with a fixed delay (ms) between each character
@@ -60,6 +64,16 @@ v1.0.0 - Initial Release
   - Desc: Stops the message currently being typed and clears any queued messages. A message from `Type Keys from String` is sent all at once, so Stop can only cancel it if it is still queued.
 
 If a typing action is triggered while another message is still typing, it waits its turn rather than typing over the top of it. The `message_keypress_typing` state stays `true` until the queue is empty.
+
+## New lines
+
+Touch Portal's text fields can't hold a real line break, so type `\n` where you want a new line. It presses Enter once, in all three typing actions. For example, `Line one\nLine two` types two lines.
+
+- Type `\\n` to type a literal `\n`.
+- Other backslashes are left alone, so `\\server\share` and `\t` type as written. A path containing `\n`, like `C:\new`, will press Enter at that point.
+- There's no way to type a backslash immediately followed by Enter: `\\n` always types the literal `\n`.
+- This also applies to Touch Portal values inserted into a message, so a value containing the text `\n` will press Enter.
+- In chat apps (Discord, Slack, Teams) Enter usually sends the message rather than starting a new line.
 
 # Example
 

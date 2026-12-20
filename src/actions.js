@@ -3,6 +3,14 @@
 const DEFAULTS = { delay: 50, min: 30, max: 150 };
 const MAX_DELAY = 5000;
 
+// Escape sequences typed in a message. `\\X` types a literal `\X`; other backslashes are untouched.
+// Add an entry here to support another escape.
+const ESCAPES = { n: '\n' };
+const ESCAPE_RE = new RegExp(`\\\\(\\\\)?([${Object.keys(ESCAPES).join('')}])`, 'g');
+
+const unescapeNewlines = (message) =>
+  message.replace(ESCAPE_RE, (match, escaped, key) => (escaped ? `\\${key}` : ESCAPES[key]));
+
 const getValue = (data, id) => {
   const entry = (data || []).find((d) => d.id === id);
   return entry ? entry.value : undefined;
@@ -19,15 +27,15 @@ const toMs = (value, fallback) => {
 const buildJob = (actionId, data) => {
   switch (actionId) {
     case 'message_keypress_type_message':
-      return { message: String(getValue(data, 'message_keypress_data') ?? ''), args: [] };
+      return { message: unescapeNewlines(String(getValue(data, 'message_keypress_data') ?? '')), args: [] };
     case 'message_keypress_type_message_delay':
       return {
-        message: String(getValue(data, 'message_keypress_delay_message') ?? ''),
+        message: unescapeNewlines(String(getValue(data, 'message_keypress_delay_message') ?? '')),
         args: ['--delay', String(toMs(getValue(data, 'message_keypress_delay'), DEFAULTS.delay))],
       };
     case 'message_keypress_type_message_random':
       return {
-        message: String(getValue(data, 'message_keypress_random_message') ?? ''),
+        message: unescapeNewlines(String(getValue(data, 'message_keypress_random_message') ?? '')),
         args: [
           '--min', String(toMs(getValue(data, 'message_keypress_min'), DEFAULTS.min)),
           '--max', String(toMs(getValue(data, 'message_keypress_max'), DEFAULTS.max)),
@@ -38,4 +46,4 @@ const buildJob = (actionId, data) => {
   }
 };
 
-module.exports = { buildJob, DEFAULTS, MAX_DELAY };
+module.exports = { buildJob, DEFAULTS, MAX_DELAY, unescapeNewlines };

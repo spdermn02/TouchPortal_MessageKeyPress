@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { buildJob, DEFAULTS, MAX_DELAY } = require('../src/actions');
+const { buildJob, DEFAULTS, MAX_DELAY, unescapeNewlines } = require('../src/actions');
 
 const d = (id, value) => ({ id, value });
 
@@ -94,4 +94,49 @@ test('huge random bounds are clamped to the max', () => {
     d('message_keypress_max', '99999999'),
   ]);
   assert.deepStrictEqual(job.args, ['--min', '5000', '--max', '5000']);
+});
+
+test('\\n becomes a newline', () => {
+  assert.strictEqual(unescapeNewlines('a\\nb'), 'a\nb');
+});
+
+test('\\\\n becomes a literal backslash-n', () => {
+  assert.strictEqual(unescapeNewlines('a\\\\nb'), 'a\\nb');
+});
+
+test('backslash run before n resolves leftmost first', () => {
+  assert.strictEqual(unescapeNewlines('a\\\\\\nb'), 'a\\\\nb');
+});
+
+test('leading, repeated and trailing \\n all become newlines', () => {
+  assert.strictEqual(unescapeNewlines('\\n\\nhi\\n'), '\n\nhi\n');
+});
+
+test('Windows path: \\n becomes a newline, other backslashes untouched', () => {
+  assert.strictEqual(unescapeNewlines('C:\\new\\test'), 'C:\new\\test');
+});
+
+test('UNC paths and \\t are left alone', () => {
+  assert.strictEqual(unescapeNewlines('\\\\server\\share\\tab'), '\\\\server\\share\\tab');
+});
+
+test('text without escapes is unchanged', () => {
+  assert.strictEqual(unescapeNewlines('no escapes'), 'no escapes');
+});
+
+for (const [actionId, msgId] of [
+  ['message_keypress_type_message', 'message_keypress_data'],
+  ['message_keypress_type_message_delay', 'message_keypress_delay_message'],
+  ['message_keypress_type_message_random', 'message_keypress_random_message'],
+]) {
+  test(`${actionId} unescapes \\n in its message`, () => {
+    assert.strictEqual(buildJob(actionId, [d(msgId, 'one\\ntwo')]).message, 'one\ntwo');
+  });
+}
+
+test('a message that is only \\n becomes a single newline', () => {
+  assert.strictEqual(
+    buildJob('message_keypress_type_message', [d('message_keypress_data', '\\n')]).message,
+    '\n'
+  );
 });

@@ -25,6 +25,7 @@ v2.3.0 - Modifier New Lines
       - `\s\n`, `\c\n` and `\a\n` press Shift+Enter, Ctrl+Enter and Alt+Enter (combine, e.g. `\c\s\n`)
       - Lets you add a line break in chat apps without sending the message
       - Type `\\s\n` for a literal `\s` followed by Enter
+      - Changed: text that typed `\s`, `\c` or `\a` then Enter in 2.2.0 now presses the key combo
 v2.2.0 - New Lines
     Updates:
       - `\n` in a message now presses Enter in all typing actions (type `\\n` for a literal `\n`)
@@ -85,14 +86,14 @@ Put `\s`, `\c` or `\a` right before `\n` to hold a modifier while pressing Enter
 | `\a\n` | Alt+Enter |
 | `\c\s\n` | Ctrl+Shift+Enter (modifiers combine in any order) |
 
-In chat apps (Discord, Slack, Teams) Enter sends the message and Shift+Enter starts a new line, so `line one\s\nline two\n` types two lines and sends them. Some apps, like terminal chat apps, use Ctrl+Enter for a new line instead, so use `\c\n` there.
+In chat apps (Discord, Slack, Teams) Enter sends the message and Shift+Enter starts a new line, so `line one\s\nline two\n` types two lines and sends them. Some apps use Ctrl+Enter for a new line instead, so use `\c\n` there.
 
 - Modifiers only count directly before `\n`. Everywhere else the backslashes type as written, so `\\server\share`, `C:\scripts` and a lone `\a` are untouched.
 - Type `\\n` to type a literal `\n`. Type `\\s\n` to type a literal `\s` followed by Enter.
-- A path containing `\n`, like `C:\new`, will press Enter at that point.
+- A path containing `\n`, like `C:\new`, will press Enter at that point. One with a single-letter `s`, `c` or `a` folder before it, like `C:\c\new`, presses that combo (Ctrl+Enter here). Write `C:\\c\new` to get the old result (`C:\c`, then Enter).
 - There's no way to type a backslash immediately followed by Enter: `\\n` always types the literal `\n`.
 - This also applies to Touch Portal values inserted into a message, so a value containing the text `\n` will press Enter.
-- Internally a modified Enter is sent to the binary as one character in the range U+E001–U+E007 (Private Use Area). A message or inserted value that already contains one of those characters presses that key combo.
+- Internally a modified Enter is sent to the binary as one character in the range U+E001–U+E007 (Private Use Area): U+E000 plus Shift 1, Ctrl 2, Alt 4. A message or inserted value that already contains one of those characters presses that key combo.
 
 ## Missing or garbled characters
 

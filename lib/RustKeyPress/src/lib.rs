@@ -46,35 +46,68 @@ pub fn next_delay<R: rand::Rng>(timing: &Timing, rng: &mut R) -> Option<Duration
     }
 }
 
-/// One thing to type: a run of text, or a single Return key press for a new line.
+/// Modifier keys held while pressing Return.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Mods {
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+}
+
+impl Mods {
+    /// Bit mask: Shift = 1, Ctrl = 2, Alt = 4.
+    pub fn from_mask(mask: u32) -> Mods {
+        Mods { shift: mask & 1 != 0, ctrl: mask & 2 != 0, alt: mask & 4 != 0 }
+    }
+}
+
+/// One thing to type: a run of text, or a single Return key press (with modifiers held).
 #[derive(Debug, PartialEq)]
 pub enum Piece {
     Text(String),
-    Enter,
+    Enter(Mods),
+}
+
+/// The Return piece for `c`: `\n` is a plain Enter, U+E001..=U+E007 is Enter with the modifiers in
+/// the low three bits of the code point offset from U+E000. Anything else is ordinary text.
+fn enter_for(c: char) -> Option<Piece> {
+    match c {
+        '\n' => Some(Piece::Enter(Mods::default())),
+        '\u{E001}'..='\u{E007}' => Some(Piece::Enter(Mods::from_mask(c as u32 - 0xE000))),
+        _ => None,
+    }
 }
 
 /// Split the message into the pieces typed between delays. `\r\n` and `\r` count as one new line,
-/// and every new line becomes `Piece::Enter` so it is typed as exactly one Return press.
+/// and every new line (plain or modifier-marked) becomes `Piece::Enter`, typed as one Return press.
 pub fn chunks(message: &str, timing: &Timing) -> Vec<Piece> {
     let normalized = message.replace("\r\n", "\n").replace('\r', "\n");
+    let mut pieces = Vec::new();
     match timing {
         Timing::Instant => {
-            let mut pieces = Vec::new();
-            for (i, line) in normalized.split('\n').enumerate() {
-                if i > 0 {
-                    pieces.push(Piece::Enter);
-                }
-                if !line.is_empty() {
-                    pieces.push(Piece::Text(line.to_string()));
+            let mut run = String::new();
+            for c in normalized.chars() {
+                match enter_for(c) {
+                    Some(enter) => {
+                        if !run.is_empty() {
+                            pieces.push(Piece::Text(std::mem::take(&mut run)));
+                        }
+                        pieces.push(enter);
+                    }
+                    None => run.push(c),
                 }
             }
-            pieces
+            if !run.is_empty() {
+                pieces.push(Piece::Text(run));
+            }
         }
-        _ => normalized
-            .chars()
-            .map(|c| if c == '\n' { Piece::Enter } else { Piece::Text(c.to_string()) })
-            .collect(),
+        _ => {
+            for c in normalized.chars() {
+                pieces.push(enter_for(c).unwrap_or_else(|| Piece::Text(c.to_string())));
+            }
+        }
     }
+    pieces
 }
 
 #[cfg(test)]
@@ -161,6 +194,61 @@ mod tests {
         Piece::Text(s.to_string())
     }
 
+    fn enter() -> Piece {
+        Piece::Enter(Mods::default())
+    }
+
+    fn mods(shift: bool, ctrl: bool, alt: bool) -> Mods {
+        Mods { shift, ctrl, alt }
+    }
+
+    #[test]
+    fn from_mask_maps_bits() {
+        assert_eq!(Mods::from_mask(5), mods(true, false, true));
+        assert_eq!(Mods::from_mask(0), Mods::default());
+    }
+
+    #[test]
+    fn instant_shift_enter() {
+        assert_eq!(
+            chunks("a\u{E001}b", &Timing::Instant),
+            vec![text("a"), Piece::Enter(mods(true, false, false)), text("b")]
+        );
+    }
+
+    #[test]
+    fn delayed_ctrl_enter() {
+        assert_eq!(
+            chunks("a\u{E002}b", &Timing::Fixed(1)),
+            vec![text("a"), Piece::Enter(mods(false, true, false)), text("b")]
+        );
+    }
+
+    #[test]
+    fn all_modifiers_enter() {
+        assert_eq!(
+            chunks("\u{E007}", &Timing::Instant),
+            vec![Piece::Enter(mods(true, true, true))]
+        );
+    }
+
+    #[test]
+    fn modified_and_plain_enter_mix() {
+        assert_eq!(
+            chunks("a\u{E001}\nb", &Timing::Instant),
+            vec![text("a"), Piece::Enter(mods(true, false, false)), enter(), text("b")]
+        );
+    }
+
+    #[test]
+    fn out_of_range_private_use_is_text() {
+        assert_eq!(chunks("\u{E000}\u{E008}", &Timing::Instant), vec![text("\u{E000}\u{E008}")]);
+        assert_eq!(
+            chunks("\u{E000}\u{E008}", &Timing::Fixed(1)),
+            vec![text("\u{E000}"), text("\u{E008}")]
+        );
+    }
+
     #[test]
     fn delayed_chunks_split_by_unicode_scalar() {
         assert_eq!(
@@ -178,7 +266,7 @@ mod tests {
     fn instant_newline_is_enter_between_text() {
         assert_eq!(
             chunks("a\nb", &Timing::Instant),
-            vec![text("a"), Piece::Enter, text("b")]
+            vec![text("a"), enter(), text("b")]
         );
     }
 
@@ -186,7 +274,7 @@ mod tests {
     fn instant_keeps_blank_lines_without_empty_text() {
         assert_eq!(
             chunks("\n\nhi\n", &Timing::Instant),
-            vec![Piece::Enter, Piece::Enter, text("hi"), Piece::Enter]
+            vec![enter(), enter(), text("hi"), enter()]
         );
     }
 
@@ -194,7 +282,7 @@ mod tests {
     fn crlf_and_cr_become_one_enter() {
         assert_eq!(
             chunks("a\r\nb\rc", &Timing::Instant),
-            vec![text("a"), Piece::Enter, text("b"), Piece::Enter, text("c")]
+            vec![text("a"), enter(), text("b"), enter(), text("c")]
         );
     }
 
@@ -202,12 +290,12 @@ mod tests {
     fn delayed_newline_is_enter() {
         assert_eq!(
             chunks("a\nb", &Timing::Fixed(1)),
-            vec![text("a"), Piece::Enter, text("b")]
+            vec![text("a"), enter(), text("b")]
         );
     }
 
     #[test]
     fn delayed_crlf_is_one_enter() {
-        assert_eq!(chunks("a\r\n", &Timing::Fixed(1)), vec![text("a"), Piece::Enter]);
+        assert_eq!(chunks("a\r\n", &Timing::Fixed(1)), vec![text("a"), enter()]);
     }
 }

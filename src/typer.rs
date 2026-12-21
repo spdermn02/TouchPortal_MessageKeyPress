@@ -95,6 +95,19 @@ pub fn run_typer<F: KeysFactory>(
     let mut rng = rand::rng();
 
     loop {
+        // Handle everything already sent before choosing the next job, so a Stop or Close behind
+        // queued jobs takes effect before they type.
+        while let Ok(cmd) = rx.try_recv() {
+            match apply(cmd, &mut queue) {
+                Flow::Continue => {}
+                Flow::Stopped => set_typing(&mut typing, on_typing, false),
+                Flow::Exit(code) => {
+                    set_typing(&mut typing, on_typing, false);
+                    return code;
+                }
+            }
+        }
+
         if queue.is_empty() {
             // Look for already-sent commands before declaring the queue drained, so a burst of
             // jobs doesn't flap the typing state.
@@ -177,7 +190,7 @@ mod tests {
     use crate::timing::Timing;
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
-    use std::sync::mpsc::channel;
+    use std::sync::mpsc::{channel, Sender};
     use std::thread;
     use std::time::Duration;
 
@@ -187,11 +200,16 @@ mod tests {
         log: Log,
         calls: usize,
         fail_on: Option<usize>,
+        /// Notified at the start of every call (before any delay).
+        signal: Sender<()>,
+        delay: Duration,
     }
 
     impl FakeKeys {
         fn step(&mut self, entry: String) -> Result<(), String> {
             self.calls += 1;
+            let _ = self.signal.send(());
+            thread::sleep(self.delay);
             if self.fail_on == Some(self.calls) {
                 return Err("boom".into());
             }
@@ -217,6 +235,8 @@ mod tests {
         fail_creates: Vec<usize>,
         /// The first keyboard created fails on this 1-based call.
         first_keys_fail_on: Option<usize>,
+        signal: Sender<()>,
+        delay: Duration,
     }
 
     impl KeysFactory for FakeFactory {
@@ -235,6 +255,8 @@ mod tests {
                 } else {
                     None
                 },
+                signal: self.signal.clone(),
+                delay: self.delay,
             })
         }
     }
@@ -244,9 +266,20 @@ mod tests {
         creates: Rc<Cell<usize>>,
         states: Rc<RefCell<Vec<bool>>>,
         factory: FakeFactory,
+        /// One message per keyboard call; lets a test thread sync on typing progress.
+        calls: Option<Receiver<()>>,
     }
 
     fn harness(fail_creates: Vec<usize>, first_keys_fail_on: Option<usize>) -> Harness {
+        harness_with_delay(fail_creates, first_keys_fail_on, Duration::ZERO)
+    }
+
+    fn harness_with_delay(
+        fail_creates: Vec<usize>,
+        first_keys_fail_on: Option<usize>,
+        delay: Duration,
+    ) -> Harness {
+        let (signal, calls) = channel();
         let log: Log = Rc::default();
         let creates = Rc::new(Cell::new(0));
         let factory = FakeFactory {
@@ -254,8 +287,11 @@ mod tests {
             creates: creates.clone(),
             fail_creates,
             first_keys_fail_on,
+            signal,
+            delay,
         };
         Harness {
+            calls: Some(calls),
             log,
             creates,
             states: Rc::default(),
@@ -267,6 +303,19 @@ mod tests {
         fn run(&mut self, rx: &Receiver<Command>) -> i32 {
             let states = self.states.clone();
             run_typer(rx, &mut self.factory, &mut |b| states.borrow_mut().push(b))
+        }
+        /// A closure that blocks until the nth keyboard call has started (bounded wait).
+        fn waiter(&mut self) -> impl FnMut(usize) + Send + 'static {
+            let calls = self.calls.take().expect("waiter taken twice");
+            let mut seen = 0;
+            move |n| {
+                while seen < n {
+                    calls
+                        .recv_timeout(Duration::from_secs(10))
+                        .expect("keyboard call never happened");
+                    seen += 1;
+                }
+            }
         }
         fn log(&self) -> Vec<String> {
             self.log.borrow().clone()
@@ -288,9 +337,14 @@ mod tests {
         let (tx, rx) = channel();
         tx.send(job("ab", Timing::Instant)).unwrap();
         tx.send(job("cd", Timing::Instant)).unwrap();
-        tx.send(Command::Close(0)).unwrap();
         let mut h = harness(vec![], None);
+        let mut wait = h.waiter();
+        let t = thread::spawn(move || {
+            wait(2);
+            tx.send(Command::Close(0)).unwrap();
+        });
         assert_eq!(h.run(&rx), 0);
+        t.join().unwrap();
         assert_eq!(h.log(), ["T:ab", "T:cd"]);
         assert_eq!(h.states(), [true, false]);
     }
@@ -299,12 +353,14 @@ mod tests {
     fn stop_during_long_delay_is_prompt_and_types_nothing_more() {
         let (tx, rx) = channel();
         tx.send(job("ab", Timing::Fixed(5000))).unwrap();
+        let mut h = harness(vec![], None);
+        let mut wait = h.waiter();
         let t = thread::spawn(move || {
+            wait(1);
             thread::sleep(Duration::from_millis(50));
             tx.send(Command::Stop).unwrap();
             tx.send(Command::Close(0)).unwrap();
         });
-        let mut h = harness(vec![], None);
         let start = Instant::now();
         assert_eq!(h.run(&rx), 0);
         assert!(start.elapsed() < Duration::from_millis(1000));
@@ -317,13 +373,14 @@ mod tests {
     fn job_arriving_mid_delay_is_queued_not_interleaved() {
         let (tx, rx) = channel();
         tx.send(job("ab", Timing::Fixed(100))).unwrap();
+        let mut h = harness(vec![], None);
+        let mut wait = h.waiter();
         let t = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(20));
+            wait(1);
             tx.send(job("c", Timing::Instant)).unwrap();
-            thread::sleep(Duration::from_millis(300));
+            wait(3);
             tx.send(Command::Close(0)).unwrap();
         });
-        let mut h = harness(vec![], None);
         let start = Instant::now();
         assert_eq!(h.run(&rx), 0);
         assert!(start.elapsed() >= Duration::from_millis(100));
@@ -334,19 +391,41 @@ mod tests {
     #[test]
     fn stop_clears_pending_jobs() {
         let (tx, rx) = channel();
-        tx.send(job("ab", Timing::Fixed(200))).unwrap();
+        tx.send(job("ab", Timing::Fixed(2000))).unwrap();
         tx.send(job("zz", Timing::Instant)).unwrap();
+        let mut h = harness(vec![], None);
+        let mut wait = h.waiter();
         let t = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(50));
+            wait(1);
             tx.send(Command::Stop).unwrap();
             tx.send(job("q", Timing::Instant)).unwrap();
+            wait(2);
             tx.send(Command::Close(0)).unwrap();
         });
-        let mut h = harness(vec![], None);
         assert_eq!(h.run(&rx), 0);
         t.join().unwrap();
         assert_eq!(h.log(), ["T:a", "T:q"]);
         assert_eq!(h.states(), [true, false, true, false]);
+    }
+
+    #[test]
+    fn stop_behind_queued_instant_jobs_clears_them() {
+        let (tx, rx) = channel();
+        tx.send(job("a", Timing::Instant)).unwrap();
+        // The keyboard takes 300 ms per call, so everything below arrives while "a" is typing.
+        let mut h = harness_with_delay(vec![], None, Duration::from_millis(300));
+        let mut wait = h.waiter();
+        let t = thread::spawn(move || {
+            wait(1);
+            tx.send(job("b", Timing::Instant)).unwrap();
+            tx.send(job("c", Timing::Instant)).unwrap();
+            tx.send(Command::Stop).unwrap();
+            tx.send(Command::Close(0)).unwrap();
+        });
+        assert_eq!(h.run(&rx), 0);
+        t.join().unwrap();
+        assert_eq!(h.log(), ["T:a"]);
+        assert_eq!(h.states(), [true, false]);
     }
 
     #[test]
@@ -365,9 +444,14 @@ mod tests {
         let (tx, rx) = channel();
         tx.send(job("ab", Timing::Instant)).unwrap();
         tx.send(job("cd", Timing::Instant)).unwrap();
-        tx.send(Command::Close(0)).unwrap();
         let mut h = harness(vec![1], None);
+        let mut wait = h.waiter();
+        let t = thread::spawn(move || {
+            wait(1); // only "cd" reaches the keyboard
+            tx.send(Command::Close(0)).unwrap();
+        });
         assert_eq!(h.run(&rx), 0);
+        t.join().unwrap();
         assert_eq!(h.log(), ["T:cd"]);
         assert_eq!(h.creates.get(), 2);
         assert_eq!(h.states(), [true, false]);
@@ -378,9 +462,14 @@ mod tests {
         let (tx, rx) = channel();
         tx.send(job("ab", Timing::Fixed(0))).unwrap();
         tx.send(job("cd", Timing::Instant)).unwrap();
-        tx.send(Command::Close(0)).unwrap();
         let mut h = harness(vec![], Some(1));
+        let mut wait = h.waiter();
+        let t = thread::spawn(move || {
+            wait(2); // the failed "a", then "cd"
+            tx.send(Command::Close(0)).unwrap();
+        });
         assert_eq!(h.run(&rx), 0);
+        t.join().unwrap();
         // The failed first call logs nothing and "b" is never attempted.
         assert_eq!(h.log(), ["T:cd"]);
         assert_eq!(h.creates.get(), 2);
@@ -391,11 +480,13 @@ mod tests {
     fn close_mid_delay_returns_code_immediately() {
         let (tx, rx) = channel();
         tx.send(job("ab", Timing::Fixed(5000))).unwrap();
+        let mut h = harness(vec![], None);
+        let mut wait = h.waiter();
         let t = thread::spawn(move || {
+            wait(1);
             thread::sleep(Duration::from_millis(50));
             tx.send(Command::Close(7)).unwrap();
         });
-        let mut h = harness(vec![], None);
         let start = Instant::now();
         assert_eq!(h.run(&rx), 7);
         assert!(start.elapsed() < Duration::from_millis(1000));
@@ -416,12 +507,12 @@ mod tests {
     fn enter_pieces_reach_keys() {
         let (tx, rx) = channel();
         tx.send(job("a\\s\\nb", Timing::Instant)).unwrap();
-        // Close is handled between pieces even when instant, so let the job finish first.
+        let mut h = harness(vec![], None);
+        let mut wait = h.waiter();
         let t = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(100));
+            wait(3);
             tx.send(Command::Close(0)).unwrap();
         });
-        let mut h = harness(vec![], None);
         assert_eq!(h.run(&rx), 0);
         t.join().unwrap();
         assert_eq!(h.log(), ["T:a", "E:1", "T:b"]);

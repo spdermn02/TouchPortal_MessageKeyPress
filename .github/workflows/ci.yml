@@ -48,6 +48,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.platform == 'win'
       - name: Build (windows)
         if: matrix.platform == 'win'
         run: cargo build --release --target x86_64-pc-windows-msvc
@@ -62,6 +64,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.platform == 'mac'
+        with:
+          key: mac-universal
       - name: Build (macos)
         if: matrix.platform == 'mac'
         run: |
@@ -87,6 +93,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.platform == 'linux'
       - name: Build (linux)
         if: matrix.platform == 'linux'
         run: cargo build --release --target x86_64-unknown-linux-gnu
@@ -108,6 +116,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Check tag matches Cargo.toml version
         run: test "${GITHUB_REF_NAME#v}" = "$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
       - uses: actions/download-artifact@v4

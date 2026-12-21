@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { buildJob, DEFAULTS, MAX_DELAY, unescapeNewlines } = require('../src/actions');
+const { buildJob, DEFAULTS, MAX_DELAY, applyEscapes } = require('../src/actions');
 
 const d = (id, value) => ({ id, value });
 
@@ -97,32 +97,78 @@ test('huge random bounds are clamped to the max', () => {
 });
 
 test('\\n becomes a newline', () => {
-  assert.strictEqual(unescapeNewlines('a\\nb'), 'a\nb');
+  assert.strictEqual(applyEscapes('a\\nb'), 'a\nb');
 });
 
 test('\\\\n becomes a literal backslash-n', () => {
-  assert.strictEqual(unescapeNewlines('a\\\\nb'), 'a\\nb');
+  assert.strictEqual(applyEscapes('a\\\\nb'), 'a\\nb');
 });
 
 test('backslash run before n resolves leftmost first', () => {
-  assert.strictEqual(unescapeNewlines('a\\\\\\nb'), 'a\\\\nb');
+  assert.strictEqual(applyEscapes('a\\\\\\nb'), 'a\\\\nb');
 });
 
 test('leading, repeated and trailing \\n all become newlines', () => {
-  assert.strictEqual(unescapeNewlines('\\n\\nhi\\n'), '\n\nhi\n');
+  assert.strictEqual(applyEscapes('\\n\\nhi\\n'), '\n\nhi\n');
 });
 
 test('Windows path: \\n becomes a newline, other backslashes untouched', () => {
-  assert.strictEqual(unescapeNewlines('C:\\new\\test'), 'C:\new\\test');
+  assert.strictEqual(applyEscapes('C:\\new\\test'), 'C:\new\\test');
 });
 
 test('UNC paths and \\t are left alone', () => {
-  assert.strictEqual(unescapeNewlines('\\\\server\\share\\tab'), '\\\\server\\share\\tab');
+  assert.strictEqual(applyEscapes('\\\\server\\share\\tab'), '\\\\server\\share\\tab');
 });
 
 test('text without escapes is unchanged', () => {
-  assert.strictEqual(unescapeNewlines('no escapes'), 'no escapes');
+  assert.strictEqual(applyEscapes('no escapes'), 'no escapes');
 });
+
+const pua = (m) => String.fromCharCode(0xe000 + m);
+
+test('modifier escapes emit one PUA char per modified Enter', () => {
+  assert.strictEqual(applyEscapes('a\\s\\nb'), 'a' + pua(1) + 'b');
+  assert.strictEqual(applyEscapes('a\\c\\nb'), 'a' + pua(2) + 'b');
+  assert.strictEqual(applyEscapes('a\\a\\nb'), 'a' + pua(4) + 'b');
+});
+
+test('stacked modifiers OR together (duplicates harmless)', () => {
+  assert.strictEqual(applyEscapes('\\a\\c\\s\\s\\n'), pua(7));
+});
+
+test('modified and plain newlines mix', () => {
+  assert.strictEqual(applyEscapes('hi\\s\\nthere\\n'), 'hi' + pua(1) + 'there\n');
+});
+
+test('\\\\s\\n is a literal \\s followed by a newline', () => {
+  assert.strictEqual(applyEscapes('\\\\s\\n'), '\\s\n');
+});
+
+test('modifier letters without a following \\n are left alone', () => {
+  assert.strictEqual(applyEscapes('\\\\server\\share'), '\\\\server\\share');
+  assert.strictEqual(applyEscapes('C:\\scripts'), 'C:\\scripts');
+  assert.strictEqual(applyEscapes('\\a'), '\\a');
+  assert.strictEqual(applyEscapes('\\s\\x'), '\\s\\x');
+});
+
+test('C:\\scripts\\new: only the trailing \\n is an escape', () => {
+  assert.strictEqual(applyEscapes('C:\\scripts\\new'), 'C:\\scripts' + '\n' + 'ew');
+});
+
+for (const actionId of [
+  'message_keypress_type_message',
+  'message_keypress_type_message_delay',
+  'message_keypress_type_message_random',
+]) {
+  const msgId = {
+    message_keypress_type_message: 'message_keypress_data',
+    message_keypress_type_message_delay: 'message_keypress_delay_message',
+    message_keypress_type_message_random: 'message_keypress_random_message',
+  }[actionId];
+  test(`${actionId} applies modifier escapes`, () => {
+    assert.strictEqual(buildJob(actionId, [d(msgId, 'a\\c\\nb')]).message, 'a' + pua(2) + 'b');
+  });
+}
 
 for (const [actionId, msgId] of [
   ['message_keypress_type_message', 'message_keypress_data'],

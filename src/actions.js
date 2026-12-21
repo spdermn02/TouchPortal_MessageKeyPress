@@ -3,13 +3,42 @@
 const DEFAULTS = { delay: 50, min: 30, max: 150 };
 const MAX_DELAY = 5000;
 
-// Escape sequences typed in a message. `\\X` types a literal `\X`; other backslashes are untouched.
-// Add an entry here to support another escape.
-const ESCAPES = { n: '\n' };
-const ESCAPE_RE = new RegExp(`\\\\(\\\\)?([${Object.keys(ESCAPES).join('')}])`, 'g');
+// Escapes typed in a message: `\n` is a newline; `\s` `\c` `\a` before it add Shift/Ctrl/Alt to that Enter.
+// A modified Enter is one Private Use Area char, U+E000 + modifier mask, for the typing binary.
+// `\\` before such a run types a literal backslash instead; any other backslash is untouched.
+const MODIFIERS = { s: 1, c: 2, a: 4 };
 
-const unescapeNewlines = (message) =>
-  message.replace(ESCAPE_RE, (match, escaped, key) => (escaped ? `\\${key}` : ESCAPES[key]));
+// Reads `\<modifier>*\n` starting at j; returns { mask, end } or null if it isn't one.
+const parseRun = (s, j) => {
+  let mask = 0;
+  while (s[j] === '\\' && s[j + 1] in MODIFIERS) {
+    mask |= MODIFIERS[s[j + 1]];
+    j += 2;
+  }
+  return s[j] === '\\' && s[j + 1] === 'n' ? { mask, end: j + 2 } : null;
+};
+
+const applyEscapes = (s) => {
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] !== '\\') {
+      out += s[i++];
+    } else if (s[i + 1] === '\\' && parseRun(s, i + 1)) {
+      out += `\\${s[i + 2]}`;
+      i += 3;
+    } else {
+      const run = parseRun(s, i);
+      if (run) {
+        out += run.mask ? String.fromCharCode(0xe000 + run.mask) : '\n';
+        i = run.end;
+      } else {
+        out += s[i++];
+      }
+    }
+  }
+  return out;
+};
 
 const getValue = (data, id) => {
   const entry = (data || []).find((d) => d.id === id);
@@ -27,15 +56,15 @@ const toMs = (value, fallback) => {
 const buildJob = (actionId, data) => {
   switch (actionId) {
     case 'message_keypress_type_message':
-      return { message: unescapeNewlines(String(getValue(data, 'message_keypress_data') ?? '')), args: [] };
+      return { message: applyEscapes(String(getValue(data, 'message_keypress_data') ?? '')), args: [] };
     case 'message_keypress_type_message_delay':
       return {
-        message: unescapeNewlines(String(getValue(data, 'message_keypress_delay_message') ?? '')),
+        message: applyEscapes(String(getValue(data, 'message_keypress_delay_message') ?? '')),
         args: ['--delay', String(toMs(getValue(data, 'message_keypress_delay'), DEFAULTS.delay))],
       };
     case 'message_keypress_type_message_random':
       return {
-        message: unescapeNewlines(String(getValue(data, 'message_keypress_random_message') ?? '')),
+        message: applyEscapes(String(getValue(data, 'message_keypress_random_message') ?? '')),
         args: [
           '--min', String(toMs(getValue(data, 'message_keypress_min'), DEFAULTS.min)),
           '--max', String(toMs(getValue(data, 'message_keypress_max'), DEFAULTS.max)),
@@ -46,4 +75,4 @@ const buildJob = (actionId, data) => {
   }
 };
 
-module.exports = { buildJob, DEFAULTS, MAX_DELAY, unescapeNewlines };
+module.exports = { buildJob, DEFAULTS, MAX_DELAY, applyEscapes };

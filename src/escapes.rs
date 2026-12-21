@@ -37,15 +37,25 @@ fn parse_run(s: &[char], mut j: usize) -> Option<(u32, usize)> {
     (s.get(j) == Some(&'\\') && s.get(j + 1) == Some(&'n')).then_some((mask, j + 2))
 }
 
-/// Tokenize a message. Real `\r\n`, `\r` and `\n` characters are one plain Enter each. Characters
+/// Tokenize a message. Real `\r\n`, `\r` and `\n` are one plain Enter each; a `\r` also absorbs a
+/// directly following plain `\n` escape (v2.3.0 behaviour). Characters
 /// in the Private Use Area are ordinary text.
 pub fn parse(message: &str) -> Vec<Token> {
-    let normalized = message.replace("\r\n", "\n").replace('\r', "\n");
-    let s: Vec<char> = normalized.chars().collect();
+    let s: Vec<char> = message.chars().collect();
     let mut out = Vec::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
         match s[i] {
+            '\r' => {
+                // v2.3.0 parity: a real CR merges with a following real LF or plain `\n` escape.
+                let merge = match s.get(i + 1) {
+                    Some('\n') => Some(i + 2),
+                    Some('\\') => parse_run(&s, i + 1).filter(|r| r.0 == 0).map(|r| r.1),
+                    _ => None,
+                };
+                out.push(Token::Enter(Mods::default()));
+                i = merge.unwrap_or(i + 1);
+            }
             '\n' => {
                 out.push(Token::Enter(Mods::default()));
                 i += 1;
@@ -209,6 +219,41 @@ mod tests {
                 Token::Enter(Mods::default())
             ]
         );
+    }
+
+    #[test]
+    fn real_cr_then_newline_escape_merges_into_one_enter() {
+        assert_eq!(parse("a\r\\nb"), toks("a\nb"));
+    }
+
+    #[test]
+    fn real_cr_then_modified_run_does_not_merge() {
+        assert_eq!(
+            parse("a\r\\s\\nb"),
+            vec![Token::Char('a'), enter(0), enter(1), Token::Char('b')]
+        );
+    }
+
+    #[test]
+    fn real_cr_then_literal_backslash_n_does_not_merge() {
+        assert_eq!(
+            parse("a\r\\\\nb"),
+            vec![
+                Token::Char('a'),
+                enter(0),
+                Token::Char('\\'),
+                Token::Char('n'),
+                Token::Char('b')
+            ]
+        );
+    }
+
+    #[test]
+    fn lone_cr_lf_and_crlf_are_one_enter_each() {
+        assert_eq!(parse("\r"), vec![enter(0)]);
+        assert_eq!(parse("\n"), vec![enter(0)]);
+        assert_eq!(parse("\r\n"), vec![enter(0)]);
+        assert_eq!(parse("\r\r\\n"), vec![enter(0), enter(0)]);
     }
 
     #[test]

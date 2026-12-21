@@ -1,10 +1,10 @@
 {
     "sdk": 6,
-    "version": 2300,
-    "TPMessageKeypress_Version": "2.3.0",
+    "version": {{VERSION_CODE}},
+    "TPMessageKeypress_Version": "{{VERSION}}",
     "name": "Touch Portal Message KeyPress",
     "id": "TouchPortal_MessageKeyPress",
-    "plugin_start_cmd": "\"%TP_PLUGIN_FOLDER%TPMessageKeyPress\\touchportal_messagekeypress.exe\"",
+    "plugin_start_cmd": {{START_CMD}},
     "configuration": {
         "colorDark": "#3F434A",
         "colorLight": "#00B86F"

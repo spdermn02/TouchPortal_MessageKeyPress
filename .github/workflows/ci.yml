@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    timeout-minutes: 20
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  build:
+    timeout-minutes: 20
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+          - os: macos-latest
+            platform: mac
+          - os: ubuntu-22.04
+            platform: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # --- Windows ---
+      - name: Install Rust (windows)
+        if: matrix.platform == 'win'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.platform == 'win'
+      - name: Build (windows)
+        if: matrix.platform == 'win'
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Package (windows)
+        if: matrix.platform == 'win'
+        shell: bash
+        run: bash scripts/package.sh win target/x86_64-pc-windows-msvc/release/touchportal_messagekeypress.exe dist
+
+      # --- macOS (universal) ---
+      - name: Install Rust (macos)
+        if: matrix.platform == 'mac'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.platform == 'mac'
+        with:
+          key: mac-universal
+      - name: Build (macos)
+        if: matrix.platform == 'mac'
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p target/universal
+          lipo -create -output target/universal/touchportal_messagekeypress \
+            target/aarch64-apple-darwin/release/touchportal_messagekeypress \
+            target/x86_64-apple-darwin/release/touchportal_messagekeypress
+          lipo -info target/universal/touchportal_messagekeypress
+      - name: Package (macos)
+        if: matrix.platform == 'mac'
+        run: bash scripts/package.sh mac target/universal/touchportal_messagekeypress dist
+
+      # --- Linux ---
+      - name: Install system packages (linux)
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev pkg-config
+      - name: Install Rust (linux)
+        if: matrix.platform == 'linux'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        if: matrix.platform == 'linux'
+      - name: Build (linux)
+        if: matrix.platform == 'linux'
+        run: cargo build --release --target x86_64-unknown-linux-gnu
+      - name: Package (linux)
+        if: matrix.platform == 'linux'
+        run: bash scripts/package.sh linux target/x86_64-unknown-linux-gnu/release/touchportal_messagekeypress dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tpp-${{ matrix.platform }}
+          path: dist/*.tpp
+          if-no-files-found: error
+
+  release:
+    timeout-minutes: 10
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check tag matches Cargo.toml version
+        run: test "${GITHUB_REF_NAME#v}" = "$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.tpp --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --generate-notes

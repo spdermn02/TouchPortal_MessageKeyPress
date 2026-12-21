@@ -1,0 +1,2 @@
+*.sh text eol=lf
+package/entry.tp.template text eol=lf

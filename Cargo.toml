@@ -1,6 +1,6 @@
 [package]
-name = "MessageKeyPress"
-version = "2.3.0"
+name = "touchportal_messagekeypress"
+version = "3.0.0"
 edition = "2021"
 
 [lib]
@@ -8,9 +8,10 @@ name = "message_keypress"
 path = "src/lib.rs"
 
 [[bin]]
-name = "MessageKeyPress"
+name = "touchportal_messagekeypress"
 path = "src/main.rs"
 
 [dependencies]
 enigo = "0.6.1"
 rand = "0.9"
+serde_json = "1"

@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   test:
+    timeout-minutes: 20
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +28,7 @@ jobs:
       - run: cargo test
 
   build:
+    timeout-minutes: 20
     needs: test
     strategy:
       fail-fast: false
@@ -109,6 +111,7 @@ jobs:
           if-no-files-found: error
 
   release:
+    timeout-minutes: 10
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest

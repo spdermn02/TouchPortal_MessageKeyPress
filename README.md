@@ -4,10 +4,12 @@
 - [Description](#description)
 - [Change Log](#change-log)
 - [System Requirements](#system-requirements)
+  - [Install](#install)
+  - [macOS](#macos)
+  - [Linux](#linux)
 - [Actions](#actions)
 - [Example](#example)
-- [Build Notes](#build-notes)
-  - [Your own build](#your-own-build)
+- [Building](#building)
 - [Dependencies](#dependencies)
 - [Versioning](#versioning)
 - [Authors](#authors)
@@ -20,6 +22,12 @@ Touch Portal's default "Write Text" action uses copy/paste functionality.  This 
 
 # Change Log
 ```
+v3.0.0 - Rewritten in Rust
+    Updates:
+      - Rewritten as a single Rust binary that talks to Touch Portal directly
+      - macOS and Linux support (Linux is X11 sessions only)
+      - Much smaller download
+      - No behaviour changes to typing, delays or escapes
 v2.3.0 - Modifier New Lines
     Updates:
       - `\s\n`, `\c\n` and `\a\n` press Shift+Enter, Ctrl+Enter and Alt+Enter (combine, e.g. `\c\s\n`)
@@ -54,6 +62,32 @@ v1.0.0 - Initial Release
 # System Requirements
 
 - Touch Portal
+- Windows, macOS (Intel and Apple Silicon) or Linux (x86_64, X11)
+
+## Install
+
+Download the package for your platform from the [releases page](https://github.com/spdermn02/touchportal_messagekeypress/releases) and import it into Touch Portal's plug-ins:
+
+| Platform | Package | Needs |
+| --- | --- | --- |
+| Windows | `TPMessageKeyPress-Win.tpp` | Nothing extra |
+| macOS | `TPMessageKeyPress-Mac.tpp` | Accessibility permission for Touch Portal, see [macOS](#macos) |
+| Linux | `TPMessageKeyPress-Linux.tpp` | An X11 session, see [Linux](#linux) |
+
+## macOS
+
+The build is universal (Intel and Apple Silicon) but unsigned.
+
+- Touch Portal needs Accessibility permission for the keystrokes to land. Go to System Settings → Privacy & Security → Accessibility and enable Touch Portal. Without it, typing silently does nothing.
+- The plugin's start script already strips the quarantine flag, but if macOS still blocks the binary, run this on it in the plugin folder:
+
+```
+xattr -d com.apple.quarantine touchportal_messagekeypress
+```
+
+## Linux
+
+X11 sessions only. XWayland apps work, but typing into native Wayland windows isn't supported.
 
 # Actions
 
@@ -97,7 +131,7 @@ In chat apps (Discord, Slack, Teams) Enter sends the message and Shift+Enter sta
 
 ## Missing or garbled characters
 
-Type Keys from String sends the whole message as fast as Windows allows. Some apps can't keep up and drop letters or repeat the wrong one, e.g. `Taco Bell` comes out as `Taco llll`. Windows 11 Notepad does this, mostly right after a space or new line. If you see it, use **Type Message w/ Delay** with a delay of `20` ms or more (20 ms was reliable in Notepad; 5 ms was not).
+Type Keys from String sends the whole message as fast as the OS allows. Some apps can't keep up and drop letters or repeat the wrong one, e.g. `Taco Bell` comes out as `Taco llll`. Windows 11 Notepad does this, mostly right after a space or new line. If you see it, use **Type Message w/ Delay** with a delay of `20` ms or more (20 ms was reliable in Notepad; 5 ms was not).
 
 # Example
 
@@ -108,46 +142,30 @@ The flow that is executed, types the message, and then calls another flow that d
 ![Example Button](resources/ExampleButton.png)
 
 
-# Build Notes
+# Building
 
-The Rust binary is prebuilt and checked in at `src/MessageKeyPress.exe`. Source lives in `lib/RustKeyPress`.
-
-To rebuild it on Windows:
+The plugin is one Rust binary (`touchportal_messagekeypress`) built from the root `Cargo.toml`. It talks to Touch Portal directly over its local socket, so there is no runtime or helper process to install.
 
 ```
-cd lib/RustKeyPress
-cargo test --lib
+cargo test
 cargo build --release
-copy target\release\MessageKeyPress.exe ..\..\src\
+bash scripts/package.sh <win|mac|linux> <binary> dist
 ```
 
-From WSL, build from a copy on the Windows filesystem with `cargo.exe` (it is unreliable on `\\wsl$` paths), then copy the exe back into `src/`.
+`package.sh` wraps the binary from `target/release/` into `dist/TPMessageKeyPress-<Win|Mac|Linux>.tpp`, ready to import in Touch Portal.
 
-The binary reads the message from stdin and accepts `--delay <ms>` or `--min <ms> --max <ms>`.
+On Linux you need the build dependencies first:
 
-Run the Node tests with `npm test`.
+```
+sudo apt-get install libxkbcommon-dev libxkbcommon-x11-dev pkg-config
+```
 
-## Your own build
-
-If you want to build this yourself, you will need to fork then clone the repo
-run `npm install` to pull in the dependencies (the repo's `.npmrc` pins the public npm registry, so a machine-wide private registry setting won't apply here)
-
-Run one of the following depending on your OS of choice. It will package the code into a binary, and drop a .tpp file into the Installers directory
-
-Windows: run `npm run build-win`
-
-Mac(Intel): coming soon 
-
-Mac(Arm64): coming soon
-
-Linux: coming soon
+Releases are built by GitHub Actions (`.github/workflows/ci.yml`) when a `v*` tag is pushed. It builds all three packages and creates a draft release for you to review and publish.
 
 # Dependencies
- - [pkg](https://www.npmjs.com/package/pkg)
- - [touchportal-api](https://www.npmjs.com/package/touchportal-api)
- - [typescript](https://www.npmjs.com/package/typescript) 4.9.5 (dev only: `touchportal-api` compiles itself with `tsc` on install)
  - [enigo](https://crates.io/crates/enigo) 0.6.1 (Rust, keystroke simulation)
  - [rand](https://crates.io/crates/rand) 0.9 (Rust, random delays)
+ - [serde](https://crates.io/crates/serde) / [serde_json](https://crates.io/crates/serde_json) (Rust, Touch Portal protocol messages)
 
 # Versioning
 

@@ -27,7 +27,9 @@ v3.0.0 - Rewritten in Rust
       - Rewritten as a single Rust binary that talks to Touch Portal directly
       - macOS and Linux support (Linux is X11 sessions only)
       - Much smaller download
-      - No behaviour changes to typing, delays or escapes
+      - Escapes and delays are unchanged
+      - Stop All Typing can now interrupt Type Keys from String (between chunks of 32 characters)
+      - The characters U+E000-U+E007 in a message are now typed as text (2.3.0 pressed a modified Enter)
 v2.3.0 - Modifier New Lines
     Updates:
       - `\s\n`, `\c\n` and `\a\n` press Shift+Enter, Ctrl+Enter and Alt+Enter (combine, e.g. `\c\s\n`)
@@ -87,7 +89,9 @@ xattr -d com.apple.quarantine touchportal_messagekeypress
 
 ## Linux
 
-X11 sessions only. XWayland apps work, but typing into native Wayland windows isn't supported.
+X11 sessions only. XWayland apps should work, but typing into native Wayland windows isn't supported.
+
+The Linux build needs libxkbcommon and libxkbcommon-x11 at runtime (present on most desktop distros) and glibc 2.35 or newer (it is built on Ubuntu 22.04).
 
 # Actions
 
@@ -102,7 +106,7 @@ X11 sessions only. XWayland apps work, but typing into native Wayland windows is
   - Desc: Types the string with a random delay between each character, so it looks more like a person typing.
   - Min Delay (ms) / Max Delay (ms): each gap is a random value between these. Defaults `30` / `150`, max `5000`. If min is bigger than max they are swapped.
 - Stop All Typing
-  - Desc: Stops the message currently being typed and clears any queued messages. A message from `Type Keys from String` is sent all at once, so Stop can only cancel it if it is still queued.
+  - Desc: Stops the message currently being typed and clears any queued messages. A message from `Type Keys from String` is typed in chunks of up to 32 characters, and Stop cancels it between chunks.
 
 If a typing action is triggered while another message is still typing, it waits its turn rather than typing over the top of it. The `message_keypress_typing` state stays `true` until the queue is empty.
 
@@ -127,7 +131,7 @@ In chat apps (Discord, Slack, Teams) Enter sends the message and Shift+Enter sta
 - A path containing `\n`, like `C:\new`, will press Enter at that point. One with a single-letter `s`, `c` or `a` folder before it, like `C:\c\new`, presses that combo (Ctrl+Enter here). Write `C:\\c\new` to get the old result (`C:\c`, then Enter).
 - There's no way to type a backslash immediately followed by Enter: `\\n` always types the literal `\n`.
 - This also applies to Touch Portal values inserted into a message, so a value containing the text `\n` will press Enter.
-- Internally a modified Enter is sent to the binary as one character in the range U+E001–U+E007 (Private Use Area): U+E000 plus Shift 1, Ctrl 2, Alt 4. A message or inserted value that already contains one of those characters presses that key combo.
+- Characters U+E000–U+E007 (Private Use Area) are typed as ordinary text. In 2.3.0 they pressed a modified Enter.
 
 ## Missing or garbled characters
 
@@ -154,6 +158,8 @@ bash scripts/package.sh <win|mac|linux> <binary> dist
 
 `package.sh` wraps the binary from `target/release/` into `dist/TPMessageKeyPress-<Win|Mac|Linux>.tpp`, ready to import in Touch Portal.
 
+The release job fails unless the tag (`vX.Y.Z`) equals the `Cargo.toml` version.
+
 On Linux you need the build dependencies first:
 
 ```
@@ -165,7 +171,7 @@ Releases are built by GitHub Actions (`.github/workflows/ci.yml`) when a `v*` ta
 # Dependencies
  - [enigo](https://crates.io/crates/enigo) 0.6.1 (Rust, keystroke simulation)
  - [rand](https://crates.io/crates/rand) 0.9 (Rust, random delays)
- - [serde](https://crates.io/crates/serde) / [serde_json](https://crates.io/crates/serde_json) (Rust, Touch Portal protocol messages)
+ - [serde_json](https://crates.io/crates/serde_json) (Rust, Touch Portal protocol messages)
 
 # Versioning
 

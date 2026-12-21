@@ -142,7 +142,7 @@ calling `thread::sleep`.
     reader. A shared `AtomicBool` cancel flag plus the channel is enough.
     The exact mechanism is the builder's call, but it needs tests.
 - Dependencies: `enigo = "0.6.1"` with default features (Linux backend
-  = x11rb), `rand = "0.9"`, `serde` and `serde_json`. Nothing else
+  = x11rb), `rand = "0.9"` and `serde_json`. Nothing else
   without a reason.
 - Binary name: `touchportal_messagekeypress` (`.exe` on Windows), so
   the plugin folder looks the same as before.
@@ -163,7 +163,8 @@ calling `thread::sleep`.
 - Start commands:
   - **Windows:** `"%TP_PLUGIN_FOLDER%TPMessageKeyPress\\touchportal_messagekeypress.exe"`
     (as today).
-  - **macOS and Linux:** `sh "%TP_PLUGIN_FOLDER%TPMessageKeyPress/start.sh"`.
+  - **macOS and Linux:** `sh %TP_PLUGIN_FOLDER%TPMessageKeyPress/start.sh`
+    (unquoted, the common Touch Portal plugin convention).
     `start.sh` sits next to the binary. It sets the executable bit
     (zip extraction drops it), on macOS removes the quarantine
     attribute (`xattr -d com.apple.quarantine`, ignoring errors), then

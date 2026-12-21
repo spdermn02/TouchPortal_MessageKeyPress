@@ -1,7 +1,7 @@
 {
     "sdk": 6,
-    "version": 2100,
-    "TPMessageKeypress_Version": "2.1.0",
+    "version": 2200,
+    "TPMessageKeypress_Version": "2.2.0",
     "name": "Touch Portal Message KeyPress",
     "id": "TouchPortal_MessageKeyPress",
     "plugin_start_cmd": "\"%TP_PLUGIN_FOLDER%TPMessageKeyPress\\touchportal_messagekeypress.exe\"",

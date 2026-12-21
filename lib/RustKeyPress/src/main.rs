@@ -1,5 +1,5 @@
-use enigo::{Enigo, Keyboard, Settings};
-use message_keypress::{chunks, next_delay, parse_args};
+use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+use message_keypress::{chunks, next_delay, parse_args, Piece};
 use std::io::Read;
 use std::process::exit;
 use std::thread::sleep;
@@ -32,7 +32,11 @@ fn main() {
     let pieces = chunks(&message, &timing);
     let last = pieces.len().saturating_sub(1);
     for (i, piece) in pieces.iter().enumerate() {
-        if let Err(e) = enigo.text(piece) {
+        let result = match piece {
+            Piece::Text(text) => enigo.text(text),
+            Piece::Enter => enigo.key(Key::Return, Direction::Click),
+        };
+        if let Err(e) = result {
             eprintln!("MessageKeyPress: failed to type: {}", e);
             exit(1);
         }

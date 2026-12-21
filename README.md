@@ -20,6 +20,11 @@ Touch Portal's default "Write Text" action uses copy/paste functionality.  This 
 
 # Change Log
 ```
+v2.2.0 - New Lines
+    Updates:
+      - `\n` in a message now presses Enter in all typing actions (type `\\n` for a literal `\n`)
+      - Each new line is exactly one Enter press, including `\r\n` line endings from other plugins' values
+      - Documented: some apps (e.g. Windows 11 Notepad) garble fast typing; use Type Message w/ Delay
 v2.1.0 - Typing Delays and Stop
     Actions:
       - Type Message w/ Delay - type with a fixed delay (ms) between each character
@@ -49,7 +54,7 @@ v1.0.0 - Initial Release
 ![Action](resources/action-list.png)
 
 - Type Keys from String
-  - Desc: Takes in a string and types those characters like using a keyboard, as fast as possible.
+  - Desc: Takes in a string and types those characters like using a keyboard, as fast as possible. If an app drops or garbles letters, see [Missing or garbled characters](#missing-or-garbled-characters).
 - Type Message w/ Delay
   - Desc: Types the string with a fixed delay between each character.
   - Delay (ms): milliseconds to wait between characters. Default `50`, max `5000`.
@@ -60,6 +65,20 @@ v1.0.0 - Initial Release
   - Desc: Stops the message currently being typed and clears any queued messages. A message from `Type Keys from String` is sent all at once, so Stop can only cancel it if it is still queued.
 
 If a typing action is triggered while another message is still typing, it waits its turn rather than typing over the top of it. The `message_keypress_typing` state stays `true` until the queue is empty.
+
+## New lines
+
+Touch Portal's text fields can't hold a real line break, so type `\n` where you want a new line. It presses Enter once, in all three typing actions. For example, `Line one\nLine two` types two lines.
+
+- Type `\\n` to type a literal `\n`.
+- Other backslashes are left alone, so `\\server\share` and `\t` type as written. A path containing `\n`, like `C:\new`, will press Enter at that point.
+- There's no way to type a backslash immediately followed by Enter: `\\n` always types the literal `\n`.
+- This also applies to Touch Portal values inserted into a message, so a value containing the text `\n` will press Enter.
+- In chat apps (Discord, Slack, Teams) Enter usually sends the message rather than starting a new line.
+
+## Missing or garbled characters
+
+Type Keys from String sends the whole message as fast as Windows allows. Some apps can't keep up and drop letters or repeat the wrong one, e.g. `Taco Bell` comes out as `Taco llll`. Windows 11 Notepad does this, mostly right after a space or new line. If you see it, use **Type Message w/ Delay** with a delay of `20` ms or more (20 ms was reliable in Notepad; 5 ms was not).
 
 # Example
 

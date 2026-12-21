@@ -46,11 +46,34 @@ pub fn next_delay<R: rand::Rng>(timing: &Timing, rng: &mut R) -> Option<Duration
     }
 }
 
-/// Split the message into the pieces typed between delays.
-pub fn chunks(message: &str, timing: &Timing) -> Vec<String> {
+/// One thing to type: a run of text, or a single Return key press for a new line.
+#[derive(Debug, PartialEq)]
+pub enum Piece {
+    Text(String),
+    Enter,
+}
+
+/// Split the message into the pieces typed between delays. `\r\n` and `\r` count as one new line,
+/// and every new line becomes `Piece::Enter` so it is typed as exactly one Return press.
+pub fn chunks(message: &str, timing: &Timing) -> Vec<Piece> {
+    let normalized = message.replace("\r\n", "\n").replace('\r', "\n");
     match timing {
-        Timing::Instant => vec![message.to_string()],
-        _ => message.chars().map(String::from).collect(),
+        Timing::Instant => {
+            let mut pieces = Vec::new();
+            for (i, line) in normalized.split('\n').enumerate() {
+                if i > 0 {
+                    pieces.push(Piece::Enter);
+                }
+                if !line.is_empty() {
+                    pieces.push(Piece::Text(line.to_string()));
+                }
+            }
+            pieces
+        }
+        _ => normalized
+            .chars()
+            .map(|c| if c == '\n' { Piece::Enter } else { Piece::Text(c.to_string()) })
+            .collect(),
     }
 }
 
@@ -134,16 +157,57 @@ mod tests {
         assert_eq!(next_delay(&Timing::Instant, &mut rng), None);
     }
 
+    fn text(s: &str) -> Piece {
+        Piece::Text(s.to_string())
+    }
+
     #[test]
     fn delayed_chunks_split_by_unicode_scalar() {
         assert_eq!(
             chunks("héllo 👋", &Timing::Fixed(1)),
-            vec!["h", "é", "l", "l", "o", " ", "👋"]
+            vec![text("h"), text("é"), text("l"), text("l"), text("o"), text(" "), text("👋")]
         );
     }
 
     #[test]
     fn instant_is_one_chunk() {
-        assert_eq!(chunks("abc", &Timing::Instant), vec!["abc"]);
+        assert_eq!(chunks("abc", &Timing::Instant), vec![text("abc")]);
+    }
+
+    #[test]
+    fn instant_newline_is_enter_between_text() {
+        assert_eq!(
+            chunks("a\nb", &Timing::Instant),
+            vec![text("a"), Piece::Enter, text("b")]
+        );
+    }
+
+    #[test]
+    fn instant_keeps_blank_lines_without_empty_text() {
+        assert_eq!(
+            chunks("\n\nhi\n", &Timing::Instant),
+            vec![Piece::Enter, Piece::Enter, text("hi"), Piece::Enter]
+        );
+    }
+
+    #[test]
+    fn crlf_and_cr_become_one_enter() {
+        assert_eq!(
+            chunks("a\r\nb\rc", &Timing::Instant),
+            vec![text("a"), Piece::Enter, text("b"), Piece::Enter, text("c")]
+        );
+    }
+
+    #[test]
+    fn delayed_newline_is_enter() {
+        assert_eq!(
+            chunks("a\nb", &Timing::Fixed(1)),
+            vec![text("a"), Piece::Enter, text("b")]
+        );
+    }
+
+    #[test]
+    fn delayed_crlf_is_one_enter() {
+        assert_eq!(chunks("a\r\n", &Timing::Fixed(1)), vec![text("a"), Piece::Enter]);
     }
 }

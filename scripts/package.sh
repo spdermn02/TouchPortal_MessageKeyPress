@@ -30,7 +30,7 @@ case "$platform" in
   mac|linux)
     if [ "$platform" = mac ]; then suffix=Mac; else suffix=Linux; fi
     bin_name=touchportal_messagekeypress
-    start_cmd='"sh \"%TP_PLUGIN_FOLDER%TPMessageKeyPress/start.sh\""'
+    start_cmd='"sh %TP_PLUGIN_FOLDER%TPMessageKeyPress/start.sh"'
     ;;
   *)
     echo "unknown platform: $platform (expected win|mac|linux)" >&2

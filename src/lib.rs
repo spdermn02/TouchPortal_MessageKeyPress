@@ -6,6 +6,7 @@ pub mod escapes;
 pub mod job;
 pub mod log;
 pub mod protocol;
+pub mod serve;
 pub mod timing;
 pub mod typer;
 

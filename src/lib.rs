@@ -4,6 +4,8 @@
 pub mod chunk;
 pub mod escapes;
 pub mod job;
+pub mod log;
+pub mod protocol;
 pub mod timing;
 
 pub use chunk::{chunks, Mods, Piece, INSTANT_RUN_MAX};
